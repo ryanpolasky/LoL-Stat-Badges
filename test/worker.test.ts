@@ -72,6 +72,39 @@ describe("badge", () => {
     expect(await (await get("/lol/badge/NA1/Eggy/NEW?rank_name=true")).text()).toContain(">PLATINUM</text>");
   });
 
+  it("renders the flex queue rank with queue=flex", async () => {
+    riot(EGGY);
+    const body = await (await get("/lol/badge/NA1/Eggy/NEW?rank_name=true&queue=flex")).text();
+    expect(body).toContain(">GOLD</text>");
+    expect(body).toContain('fill="#ae8a5a"');
+  });
+
+  it("accepts ranked 5s aliases for flex queue", async () => {
+    riot(EGGY);
+    for (const queue of ["5s", "5v5", "ranked_flex_sr"]) {
+      expect(await (await get(`/lol/badge/NA1/Eggy/NEW?rank_name=true&queue=${queue}`)).text()).toContain(">GOLD</text>");
+    }
+  });
+
+  it("returns an error badge for an unknown queue", async () => {
+    riot(EGGY);
+    expect(await (await get("/lol/badge/NA1/Eggy/NEW?queue=aram")).text()).toContain(">ERROR</text>");
+  });
+
+  it("caches solo and flex badges separately", async () => {
+    riot(EGGY);
+    await get("/lol/badge/NA1/Eggy/NEW");
+    await get("/lol/badge/NA1/Eggy/NEW?queue=flex");
+    await get("/lol/badge/NA1/Eggy/NEW");
+    await get("/lol/badge/NA1/Eggy/NEW?queue=flex");
+    expect(fetchMock.mock.calls.filter(([u]) => u.includes("entries/by-puuid"))).toHaveLength(2);
+  });
+
+  it("falls back to unranked when riot adds an unknown tier", async () => {
+    riot({ "by-riot-id": { puuid: "p" }, "by-puuid/p": [{ queueType: "RANKED_SOLO_5x5", tier: "AURIC" }] });
+    expect(await (await get("/lol/badge/NA1/Eggy/NEW")).text()).toContain('fill="#808080"');
+  });
+
   it("falls back to unranked without a solo queue entry", async () => {
     riot({ "by-riot-id": { puuid: "p" }, "by-puuid/p": [{ queueType: "RANKED_FLEX_SR", tier: "GOLD" }] });
     const body = await (await get("/lol/badge/EUW/Someone/EUW")).text();
@@ -85,6 +118,14 @@ describe("badge", () => {
     await get("/lol/badge/VN2/Someone/VN2");
     expect(fetchMock.mock.calls[0][0]).toContain("https://asia.api.riotgames.com/");
     expect(fetchMock.mock.calls[1][0]).toContain("https://vn2.api.riotgames.com/");
+  });
+
+  it("routes merged Philippines and Thailand servers through SG2", async () => {
+    riot({ "by-riot-id": { puuid: "p" }, "by-puuid/p": [] });
+    for (const region of ["PH2", "TH2"]) {
+      await get(`/lol/badge/${region}/Someone/${region}`);
+      expect(fetchMock.mock.calls.at(-1)![0]).toContain("https://sg2.api.riotgames.com/");
+    }
   });
 
   it("encodes names with spaces and non-latin characters", async () => {
@@ -107,7 +148,10 @@ describe("badge", () => {
     ["unknown player", "/lol/badge/NA1/nobody/ZZZ"],
     ["bad region", "/lol/badge/XX/Eggy/NEW"],
     ["name too long", "/lol/badge/NA1/waytoolongnameeeeeeeeee/NEW"],
+    ["name too short", "/lol/badge/NA1/Eg/NEW"],
+    ["name with hash", "/lol/badge/NA1/Egg%23y/NEW"],
     ["tag too long", "/lol/badge/NA1/Eggy/TOOLONG"],
+    ["tag too short", "/lol/badge/NA1/Eggy/NW"],
     ["non-alnum tag", "/lol/badge/NA1/Eggy/a-b"],
     ["bad escape", "/lol/badge/NA1/%E0%A4%A/NEW"],
   ])("returns a red error badge (not a 500) for %s", async (_, path) => {

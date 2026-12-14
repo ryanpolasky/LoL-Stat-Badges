@@ -42,6 +42,9 @@ To display your degeneracy, follow the steps below:
 If you want the badge to show the name of the rank instead of your Riot ID, include `?rank_name=true` at end of your 
 embed URL.
 
+The badge defaults to Solo/Duo. For ranked Flex 5v5, add `?queue=flex` (aliases like `5s` and `5v5` also work), or combine 
+it with the rank name parameter: `?rank_name=true&queue=flex`.
+
 <img src="https://user-images.githubusercontent.com/73097560/115834477-dbab4500-a447-11eb-908a-139a6edaec5c.gif" alt="Thin Decorative Bar">
 
 ### *Self-Hosting*:
@@ -60,9 +63,7 @@ npx wrangler deploy
 
 ### *Next Steps*:
 - Add additional styles to match the Shields.io styles [listed here](https://shields.io/docs/static-badges)
-- Add support for specifying which ranked queue to use
-  - Currently only functions with Solo/Duo queue
-- ~~Check if Teamfight Tactics (TFT) support can be added & implement it if it can be~~
+- Check if Teamfight Tactics (TFT) support can be added & implement it if it can be
   - Looks like TFT can be added! 
 - Add champion mastery as a style option
 - ~~Add support for non-Latin/CJK characters~~
