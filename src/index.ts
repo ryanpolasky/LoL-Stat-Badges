@@ -1,6 +1,6 @@
 import { renderBadge, type BadgeRank } from "./badge";
 import { resolveRegion } from "./regions";
-import { getSoloTier, RiotError } from "./riot";
+import { getRankedTier, resolveRankedQueue, RiotError, type RankedQueue } from "./riot";
 
 export interface Env {
   RIOT_API_KEY: string;
@@ -10,8 +10,8 @@ const REPO_URL = "https://github.com/ryanpolasky/LoL-Stat-Badges";
 const OK_CACHE = "public, max-age=3600, stale-while-revalidate=86400";
 const ERROR_CACHE = "public, max-age=300";
 
-const NAME_RE = /^[^\p{C}\p{So}]{1,16}$/u;
-const TAG_RE = /^[\p{L}\p{N}]{1,5}$/u;
+const NAME_RE = /^[^\p{C}\p{So}#]{3,16}$/u;
+const TAG_RE = /^[\p{L}\p{N}]{3,5}$/u;
 
 function svg(body: string, cacheControl: string): Response {
   return new Response(body, {
@@ -19,14 +19,21 @@ function svg(body: string, cacheControl: string): Response {
   });
 }
 
-async function badge(regionIn: string, name: string, tag: string, rankName: boolean, env: Env): Promise<Response> {
+async function badge(
+  regionIn: string,
+  name: string,
+  tag: string,
+  rankName: boolean,
+  queue: RankedQueue | null,
+  env: Env,
+): Promise<Response> {
   const region = resolveRegion(regionIn);
   const fail = () => svg(renderBadge("error", "ERROR"), ERROR_CACHE);
-  if (!region || !NAME_RE.test(name) || !TAG_RE.test(tag)) return fail();
+  if (!region || !queue || !NAME_RE.test(name) || !TAG_RE.test(tag)) return fail();
 
   let rank: BadgeRank;
   try {
-    rank = await getSoloTier(name, tag, region, env.RIOT_API_KEY);
+    rank = await getRankedTier(name, tag, region, queue, env.RIOT_API_KEY);
   } catch (e) {
     console.error(e instanceof RiotError ? e.message : e);
     return fail();
@@ -59,14 +66,15 @@ export default {
       return svg(renderBadge("error", "ERROR"), ERROR_CACHE);
     }
     const rankName = ["true", "1", "yes", "on"].includes(url.searchParams.get("rank_name")?.toLowerCase() ?? "");
+    const queue = resolveRankedQueue(url.searchParams.get("queue"));
 
     const cacheKey = new Request(
-      `${url.origin}/lol/badge/${encodeURIComponent(region.toLowerCase())}/${encodeURIComponent(name.toLowerCase())}/${encodeURIComponent(tag.toLowerCase())}?rank_name=${rankName}`,
+      `${url.origin}/lol/badge/${encodeURIComponent(region.toLowerCase())}/${encodeURIComponent(name.toLowerCase())}/${encodeURIComponent(tag.toLowerCase())}?rank_name=${rankName}&queue=${queue ?? "invalid"}`,
     );
     const cached = await caches.default.match(cacheKey);
     if (cached) return cached;
 
-    const res = await badge(region, name, tag, rankName, env);
+    const res = await badge(region, name, tag, rankName, queue, env);
     ctx.waitUntil(caches.default.put(cacheKey, res.clone()));
     return res;
   },
